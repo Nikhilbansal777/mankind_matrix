@@ -7,11 +7,11 @@ import { api } from '../client';
 const orderService = {
   // Create a new order
   createOrder: (orderData) => 
-    api.order.post('/', orderData),
+    api.order.post('', orderData),
 
   // Get all orders with pagination and sorting
   getOrders: ({ page = 0, size = 10, sort } = {}) =>
-    api.order.get('/', {
+    api.order.get('', {
       page,
       size,
       ...(sort && sort.length > 0 ? { sort } : {})

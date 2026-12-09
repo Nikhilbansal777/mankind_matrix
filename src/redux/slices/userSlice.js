@@ -3,6 +3,34 @@ import authService from '../../api2/services/authService';
 import userService from '../../api2/services/userService';
 
 // Token management utilities
+
+export const isAccessTokenValid = (token) => {
+  if (!token || typeof token !== 'string') {
+    return false;
+  }
+
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) {
+      return false;
+    }
+
+    const base64 = parts[1]
+      .replace(/-/g, '+')
+      .replace(/_/g, '/');
+
+    const padded = base64.padEnd(
+      Math.ceil(base64.length / 4) * 4, '='
+    );
+
+    const payload = JSON.parse(atob(padded));
+
+    return Number.isFinite(payload.exp) &&
+      payload.exp * 1000 > Date.now();
+  } catch {
+    return false;
+  }
+};
 const getStoredToken = () => {
   try {
     return localStorage.getItem('access_token');
@@ -63,29 +91,105 @@ const clearAuthData = () => {
 // Async thunks for API calls
 export const loginUser = createAsyncThunk(
   'user/loginUser',
-  async (credentials, { rejectWithValue }) => {
+  async (credentials, { rejectWithValue, dispatch, getState }) => {
+    const corporateOnly = credentials.corporateOnly === true;
+
+    const existingSession = getState().user;
+
+    if (
+      corporateOnly &&
+      existingSession.isAuthenticated &&
+      isAccessTokenValid(existingSession.token)
+    ) {
+      return rejectWithValue(
+        'Please sign out of your existing account first.'
+      );
+    }
+
+    if (
+      existingSession.token &&
+      !isAccessTokenValid(existingSession.token)
+    ) {
+      dispatch(manualLogout());
+    }
+
+    let loginAccessToken = null;
+
     try {
-      const response = await authService.login(credentials);
+      const { corporateOnly: _, ...loginCredentials } = credentials;
+      const response = await authService.login(loginCredentials);
       const { access_token, refresh_token, user: authUser } = response;
-      
-      // If auth service returns user data directly, use it
+
+      if (!isAccessTokenValid(access_token)) {
+        throw new Error('Invalid authentication response.');
+      }
+
+      loginAccessToken = access_token;
+
       let user = authUser;
-      
-      // If no user data from auth service, try to get it from user service
-      if (!user) {
+
+      saveAuthData(access_token, refresh_token, user);
+
+      if (!user || corporateOnly) {
         try {
           user = await userService.getCurrentUser();
         } catch (userError) {
-          console.warn('User service not available, proceeding with login without user data:', userError.message);
-          // Don't fail the login if user service is unavailable
+          if (userError.response?.status === 401) {
+            throw new Error(
+              'Session verification failed. Please log in again.'
+            );
+          }
+
+          if (corporateOnly) {
+            throw new Error('Unable to verify corporate account.');
+          }
+
+          console.warn(
+            'User service not available:',
+            userError.message
+          );
         }
       }
-      
-      // Save auth data to localStorage
+
+      if (corporateOnly && (
+        !user ||
+        user.role !== 'CORPORATE' ||
+        user.active !== true ||
+        user.corporateEligible !== true ||
+        !user.corporateAccountId
+      )) {
+        throw new Error(
+          'Access denied. An active corporate account is required.'
+        );
+      }
+
+      if (
+        getStoredToken() !== access_token ||
+        !isAccessTokenValid(access_token)
+      ) {
+        throw new Error(
+          'Authentication session is no longer valid.'
+        );
+      }
+
       saveAuthData(access_token, refresh_token, user);
-      
-      return { token: access_token, refreshToken: refresh_token, user };
+
+      return {
+        token: access_token,
+        refreshToken: refresh_token,
+        user
+      };
+
     } catch (error) {
+      const storedToken = getStoredToken();
+
+      if (
+        (corporateOnly || loginAccessToken) &&
+        (!storedToken || storedToken === loginAccessToken)
+      ) {
+        dispatch(manualLogout());
+      }
+
       return rejectWithValue(error.message);
     }
   }
@@ -352,9 +456,20 @@ const userSlice = createSlice({
         console.error('Error cleaning up localStorage:', error);
       }
       
+      if (!isAccessTokenValid(storedToken)) {
+        clearAuthData();
+        state.user = null;
+        state.token = null;
+        state.currentUser = null;
+        state.isAuthenticated = false;
+        state.isInitialized = true;
+        return;
+      }
+
       state.user = storedUser;
+      state.currentUser = storedUser;
       state.token = storedToken;
-      state.isAuthenticated = !!storedToken;
+      state.isAuthenticated = true;
       state.isInitialized = true;
     }
   },
@@ -368,6 +483,7 @@ const userSlice = createSlice({
       .addCase(loginUser.fulfilled, (state, action) => {
         state.loading.login = false;
         state.user = action.payload.user;
+        state.currentUser = action.payload.user;
         state.token = action.payload.token;
         state.isAuthenticated = true;
       })

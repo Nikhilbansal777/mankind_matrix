@@ -9,7 +9,7 @@ import { FaSpinner } from 'react-icons/fa';
 import { useDispatch, useSelector } from 'react-redux';
 import { toggleCompare, selectCompareItems } from '../../../redux/slices/compareSlice';
 
-const ProductCard = memo(({ product }) => {
+const ProductCard = memo(({ product, corporatePrice }) => {
   const { addToCart } = useCart();
   const [isAddingToCart, setIsAddingToCart] = useState(false);
   const dispatch = useDispatch();
@@ -52,7 +52,7 @@ const ProductCard = memo(({ product }) => {
       return;
     }
 
-    const price = inventoryStatus.price;
+    const price = Number.isFinite(corporatePrice) ? corporatePrice : inventoryStatus.price;
     if (price == null || isNaN(price)) {
       toast.error('Product price is not available', {
         position: 'bottom-center'
@@ -77,7 +77,7 @@ const ProductCard = memo(({ product }) => {
     } finally {
       setIsAddingToCart(false);
     }
-  }, [product, addToCart, getInventoryStatus, isAddingToCart]);
+  }, [product, addToCart, getInventoryStatus, isAddingToCart, corporatePrice]);
 
   if (!product) {
     return null;
@@ -89,7 +89,7 @@ const ProductCard = memo(({ product }) => {
   const productImage = product.images?.[0];
   const inventoryStatus = getInventoryStatus();
   const isAvailable = inventoryStatus?.isAvailable;
-  const price = inventoryStatus?.price;
+  const price = Number.isFinite(corporatePrice) ? corporatePrice : inventoryStatus?.price;
   const formattedPrice = price != null && !isNaN(price) ? formatCurrency(price) : 'Price not available';
 
   return (

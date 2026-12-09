@@ -88,7 +88,12 @@ class ApiClient {
         const token = this.getAuthToken();
         const hasAuth = !!token;
         
-        if (hasAuth) {
+        const isLoginRequest = this.serviceName === 'auth' &&
+          /(?:^|\/)login(?:[/?#]|$)/.test(String(requestConfig.url || ''));
+
+        if (isLoginRequest) {
+          delete requestConfig.headers.Authorization;
+        } else if (hasAuth) {
           requestConfig.headers.Authorization = `Bearer ${token}`;
         }
         
@@ -136,20 +141,52 @@ class ApiClient {
           originalRequest._retryCount = 0;
         }
 
-        // Handle 401 errors by redirecting to login
+        // Handle unauthorized responses without disrupting login attempts
         if (error.response?.status === 401) {
-          if (config.settings?.enableLogging) {
-            console.log(`[${this.serviceName}] Authentication failed, redirecting to login`);
+          const isLoginRequest = this.serviceName === 'auth' &&
+            /(?:^|\/)login(?:[/?#]|$)/.test(
+              String(originalRequest.url || '')
+            );
+
+          const requestAuthorization =
+            originalRequest.headers?.get?.('Authorization') ||
+            originalRequest.headers?.Authorization ||
+            originalRequest.headers?.authorization;
+
+          const currentToken = this.getAuthToken();
+
+          const matchesCurrentSession =
+            currentToken &&
+            requestAuthorization === `Bearer ${currentToken}`;
+
+          const isAuthRelatedService =
+            this.serviceName === 'auth' ||
+            this.serviceName === 'user';
+
+          if (
+            !isLoginRequest &&
+            matchesCurrentSession &&
+            isAuthRelatedService
+          ) {
+            this.clearTokens();
+
+            const currentPath =
+              window.location.pathname.replace(/\/+$/, '');
+
+            const isLoginPage =
+              currentPath === '/login' ||
+              currentPath === '/corporate/login';
+
+            if (!isLoginPage) {
+              const isCorporatePage =
+                currentPath.startsWith('/corporate/');
+
+              window.location.href = isCorporatePage
+                ? '/corporate/login'
+                : '/login';
+            }
           }
-          
-          // Clear tokens
-          this.clearTokens();
-          
-          // Only redirect to login for auth-related requests, not for all services
-          if (this.serviceName === 'auth' || this.serviceName === 'user') {
-            window.location.href = '/login';
-          }
-          
+
           return Promise.reject(error);
         }
 
