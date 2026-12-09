@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, memo } from 'react';
+import React, { useEffect, useMemo, useState, memo } from 'react';
 import ProductCard from './ProductCard';
 import Pagination from '../../../components/Pagination/Pagination';
 import useProducts from '../../../hooks/useProducts';
@@ -7,6 +7,8 @@ import 'react-toastify/dist/ReactToastify.css';
 import './ProductGrid.css';
 import { useSelector } from 'react-redux';
 import { selectCompareItems } from '../../../redux/slices/compareSlice';
+import { selectUser, selectCurrentUser } from '../../../redux/slices/userSlice';
+import productService from '../../../api2/services/productService';
 
 
 const ProductGrid = memo(({ 
@@ -26,6 +28,56 @@ const ProductGrid = memo(({
     getProductsByCategory
   } = useProducts();
   const compareItems = useSelector(selectCompareItems);
+  const signedInUser = useSelector(selectUser);
+  const currentUser = useSelector(selectCurrentUser);
+  const user = currentUser || signedInUser;
+  const corporateAccountId = user?.role === 'CORPORATE'
+    ? user.corporateAccountId
+    : null;
+
+  const [corporatePrices, setCorporatePrices] = useState({});
+
+  useEffect(() => {
+    let active = true;
+    setCorporatePrices({});
+
+    if (corporateAccountId == null) {
+      return () => { active = false; };
+    }
+
+    const loadCorporatePrices = async () => {
+      try {
+        const response = await productService.getCorporatePrices(corporateAccountId);
+        const entries = Array.isArray(response)
+          ? response
+          : Array.isArray(response?.content)
+            ? response.content
+            : Array.isArray(response?.data)
+              ? response.data
+              : [];
+
+        const prices = {};
+
+        entries.forEach(entry => {
+          const productId = entry.productId ?? entry.product?.id;
+          const cents = Number(entry.priceInCents);
+
+          if (productId != null && Number.isFinite(cents) && cents >= 0) {
+            prices[String(productId)] = cents / 100;
+          }
+        });
+
+        if (active) setCorporatePrices(prices);
+      } catch (error) {
+        console.warn('Could not load corporate prices:', error);
+        if (active) setCorporatePrices({});
+      }
+    };
+
+    loadCorporatePrices();
+
+    return () => { active = false; };
+  }, [corporateAccountId]);
   
   // Fetch products from API
   useEffect(() => {
@@ -130,7 +182,8 @@ const ProductGrid = memo(({
         {orderedProducts.map(product => (
           <ProductCard 
             key={product.id} 
-            product={product} 
+            product={product}
+            corporatePrice={corporatePrices[String(product.id)]}
           />
         ))}
       </div>

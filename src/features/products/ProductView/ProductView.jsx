@@ -10,6 +10,9 @@ import 'react-toastify/dist/ReactToastify.css';
 import styles from './ProductView.module.css';
 import StarRating from '../Review/StarRating';
 import ReviewsList from '../Review/ReviewsList';
+import { useSelector } from 'react-redux';
+import { selectUser, selectCurrentUser } from '../../../redux/slices/userSlice';
+import productService from '../../../api2/services/productService';
 
 const ProductView = memo(() => {
   const [quantity, setQuantity] = useState(1);
@@ -23,6 +26,54 @@ const ProductView = memo(() => {
     clearProduct 
   } = useProducts();
   const { addToRecentlyViewed } = useRecentlyViewed();
+
+  const signedInUser = useSelector(selectUser);
+  const currentUser = useSelector(selectCurrentUser);
+  const user = currentUser || signedInUser;
+  const corporateAccountId = user?.role === 'CORPORATE'
+    ? user.corporateAccountId
+    : null;
+
+  const [corporatePrice, setCorporatePrice] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    setCorporatePrice(null);
+
+    if (corporateAccountId == null || !id) {
+      return () => { active = false; };
+    }
+
+    const loadCorporatePrice = async () => {
+      try {
+        const response = await productService.getCorporatePrices(corporateAccountId);
+
+        const entries = Array.isArray(response)
+          ? response
+          : Array.isArray(response?.content)
+            ? response.content
+            : Array.isArray(response?.data)
+              ? response.data
+              : [];
+
+        const match = entries.find(entry =>
+          String(entry.productId ?? entry.product?.id) === String(id)
+        );
+
+        const cents = match ? Number(match.priceInCents) : NaN;
+
+        if (active && Number.isFinite(cents) && cents >= 0) {
+          setCorporatePrice(cents / 100);
+        }
+      } catch (error) {
+        console.warn('Could not load corporate product price:', error);
+      }
+    };
+
+    loadCorporatePrice();
+
+    return () => { active = false; };
+  }, [corporateAccountId, id]);
 
   useEffect(() => {
     const loadProduct = async () => {
@@ -67,12 +118,14 @@ const ProductView = memo(() => {
   // Get product price from inventory status
   const getProductPrice = useCallback(() => {
     // Check if we have a valid price in inventory status
-    const price = product?.inventoryStatus?.price;
+    const price = Number.isFinite(corporatePrice)
+      ? corporatePrice
+      : product?.inventoryStatus?.price;
     if (price == null || isNaN(price)) {
       return null; // Return null instead of 0 to indicate missing price
     }
     return Number(price);
-  }, [product?.inventoryStatus]);
+  }, [product?.inventoryStatus, corporatePrice]);
 
   const handleAddToCart = useCallback(async () => {
     if (product) {

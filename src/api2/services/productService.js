@@ -139,6 +139,16 @@ const productService = {
   setProductFeatured: (id, isFeatured = true) => 
     api.product.patch(`/products/${id}/featured`, { isFeatured }),
 
+  // Get prices assigned to the logged-in user's corporate account
+  getCorporatePrices: (corporateAccountId) => {
+    const baseURL = config.services.product.replace(/\/+$/, '');
+    const prefix = baseURL.endsWith('/api/v1') ? '' : '/api/v1';
+
+    return api.product.get(
+      `${prefix}/corporates/${encodeURIComponent(corporateAccountId)}/prices`
+    );
+  },
+
   // Delete a product
   deleteProduct: (id) => 
     api.product.delete(`/products/${id}`)

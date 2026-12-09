@@ -3,6 +3,9 @@ import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
 
 import Product from "../features/products/Products.jsx";
 import Login from "../features/auth/login.jsx";
+import CorporateLogin from "../features/auth/CorporateLogin.jsx";
+import CorporateDashboard from "../features/corporate/CorporateDashboard.jsx";
+import CorporateProtectedRoute from "./CorporateProtectedRoute.jsx";
 import Signup from "../features/auth/signup.jsx";
 import Unauthorized from "../features/auth/Unauthorized.jsx";
 
@@ -206,6 +209,17 @@ const AppRouter = () => {
         <Route path="/products" element={<Product />} />
 
         <Route path="/login" element={<Login />} />
+
+        <Route path="/corporate/login" element={<CorporateLogin />} />
+
+        <Route
+          path="/corporate/dashboard"
+          element={
+            <CorporateProtectedRoute>
+              <CorporateDashboard />
+            </CorporateProtectedRoute>
+          }
+        />
 
         <Route path="/signup" element={<Signup />} />
 

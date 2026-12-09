@@ -29,7 +29,8 @@ import {
   clearCurrentUser,
   clearSelectedUser,
   clearSelectedUserAddresses,
-  manualLogout
+  manualLogout,
+  isAccessTokenValid
 } from '../redux/slices/userSlice';
 
 export const useUser = () => {
@@ -48,19 +49,9 @@ export const useUser = () => {
   const loading = useSelector(selectUserLoading);
   const error = useSelector(selectUserError);
 
-  // Simple token validation
-  const isTokenValid = (token) => {
-    if (!token) return false;
-    try {
-      const payload = JSON.parse(atob(token.split('.')[1]));
-      return payload.exp > Date.now() / 1000;
-    } catch {
-      return false;
-    }
-  };
 
   // Check if user is actually authenticated with valid token
-  const isActuallyAuthenticated = isAuthenticated && token && isTokenValid(token);
+  const isActuallyAuthenticated = isAuthenticated && token && isAccessTokenValid(token);
 
   // Authentication actions
   const login = useCallback(async (credentials) => {
