@@ -28,6 +28,7 @@ import UserAddressesPage from "../features/admin/pages/users/UserAddressesPage.j
 import ContactPage from "../features/contact/ContactPage.jsx";
 import LandingPages from "../features/landingpage/LandingPages.jsx";
 import ProductView from "../features/products/ProductView/ProductView.jsx";
+import ReviewsPage from "../features/products/Review/ReviewsPage.jsx";
 import AboutUs from "../features/about/AboutUs.jsx";
 import PrivacyPolicy from "../features/privacy/PrivacyPolicy.jsx";
 import TermsAndConditions from "../features/terms/TermsAndConditions.jsx";
@@ -220,6 +221,7 @@ const AppRouter = () => {
         <Route path="/contact" element={<ContactPage />} />
 
         <Route path="/product/:id" element={<ProductView />} />
+        <Route path="/product/:id/reviews" element={<ReviewsPage />} />
 
         <Route path="/compare" element={<ComparePage />} />
 

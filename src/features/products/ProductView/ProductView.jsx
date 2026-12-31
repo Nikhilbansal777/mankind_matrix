@@ -233,6 +233,11 @@ const ProductView = memo(() => {
           </div>
           
         </div>
+        <div style={{ textAlign: 'center', marginTop: '24px' }}>
+          <Link to={`/product/${product.id}/reviews`}>
+            View All Reviews / Write a Review
+          </Link>
+        </div>
         <ReviewsList
           productId={product.id}
           averageRating={product.averageRating}
