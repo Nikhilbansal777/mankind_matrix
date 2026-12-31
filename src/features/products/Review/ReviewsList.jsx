@@ -1,6 +1,8 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useSelector } from 'react-redux';
+import { Link } from 'react-router-dom';
 import { useReviews } from '../../../hooks/useReviews';
+import useProducts from '../../../hooks/useProducts';
 import StarRating from './StarRating';
 import ReviewForm from './ReviewForm';
 import ReviewItem from './ReviewItem';
@@ -17,12 +19,14 @@ const SORT_OPTIONS = [
 
 const ReviewsList = ({ productId, averageRating, totalReviews, ratingSummary }) => {
   const [page, setPage] = useState(1);
+  const [actionError, setActionError] = useState(null);
   const [sort, setSort] = useState([SORT_OPTIONS[0].value]);
   const {
     reviews, loading, error, pagination, getReviews, resetReviews,
     createReview, updateReview, deleteReview,
     createLoading, updateLoading, deleteLoading
   } = useReviews();
+  const { getProduct } = useProducts();
   const user = useSelector(selectUser);
   const isAuthenticated = useSelector(selectIsAuthenticated);
   const currentUserId = user?.id;
@@ -30,13 +34,13 @@ const ReviewsList = ({ productId, averageRating, totalReviews, ratingSummary }) 
   // Fetch reviews when productId, page, or sort changes
   useEffect(() => {
     if (productId) {
-      getReviews(productId, page - 1, 5, sort); // 5 reviews per page
+      getReviews(productId, page - 1, 5, sort)
+        .catch(() => {});
     }
     return () => {
       resetReviews();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [productId, page, sort]);
+  }, [productId, page, sort, getReviews, resetReviews]);
 
   const handlePageChange = useCallback((newPage) => {
     setPage(newPage);
@@ -47,19 +51,63 @@ const ReviewsList = ({ productId, averageRating, totalReviews, ratingSummary }) 
     setPage(1);
   }, []);
 
-  // Handle create review
+  const refreshRatingSummary = async () => {
+    try {
+      await getProduct(productId);
+    } catch {
+      setActionError(
+        'Review changes were saved, but rating statistics could not refresh.'
+      );
+    }
+  };
+
+  const refreshReviews = async () => {
+    try {
+      await getReviews(productId, page - 1, 5, sort);
+    } catch {
+      setActionError('Review changes were saved, but the list could not refresh. Please retry.');
+    }
+  };
+
   const handleCreateReview = async (data) => {
+    setActionError(null);
     await createReview({ ...data, productId });
+    await refreshRatingSummary();
+
+    if (page !== 1) {
+      setPage(1);
+    } else {
+      await refreshReviews();
+    }
   };
 
-  // Handle update review
   const handleUpdateReview = async (reviewId, data) => {
+    setActionError(null);
     await updateReview(reviewId, { ...data, productId });
+    await refreshRatingSummary();
+    await refreshReviews();
   };
 
-  // Handle delete review
   const handleDeleteReview = async (reviewId) => {
-    await deleteReview(reviewId);
+    setActionError(null);
+
+    try {
+      await deleteReview(reviewId);
+      await refreshRatingSummary();
+
+      if (reviews.length === 1 && page > 1) {
+        setPage(previous => previous - 1);
+      } else {
+        await refreshReviews();
+      }
+    } catch (err) {
+      setActionError(
+        typeof err === 'string'
+          ? err
+          : err?.message || 'Unable to delete review.'
+      );
+      throw err;
+    }
   };
 
   // Calculate total reviews from pagination or reviews length
@@ -71,7 +119,7 @@ const ReviewsList = ({ productId, averageRating, totalReviews, ratingSummary }) 
       <div className={styles.averageRatingSection}>
         <span className={styles.averageRating}>{averageRating?.toFixed(1) ?? '0.0'}</span>
         <StarRating rating={averageRating ?? 0} />
-        <span className={styles.totalReviews}>{totalReviewsCount} reviews</span>
+        <span className={styles.totalReviews}>{totalReviewsCount} {totalReviewsCount === 1 ? 'review' : 'reviews'}</span>
       </div>
       {ratingSummary && (
         <div className={styles.ratingBreakdown}>
@@ -95,8 +143,31 @@ const ReviewsList = ({ productId, averageRating, totalReviews, ratingSummary }) 
   // Render reviews list
   const renderReviews = () => {
     if (loading) return <div className={styles.loading}>Loading reviews...</div>;
-    if (error) return <div className={styles.error}>Error: {error}</div>;
-    if (!reviews || reviews.length === 0) return <div className={styles.noReviews}>No reviews yet.</div>;
+    if (error && (!reviews || reviews.length === 0)) {
+      return (
+        <div className={styles.error} role="alert">
+          <p>{error}</p>
+          <button
+            type="button"
+            className={styles.cancelBtn}
+            onClick={() => {
+              setActionError(null);
+              getReviews(productId, page - 1, 5, sort).catch(() => {});
+            }}
+          >
+            Retry
+          </button>
+        </div>
+      );
+    }
+    if (!reviews || reviews.length === 0) {
+      return (
+        <div className={styles.noReviews} role="status">
+          <h3>No reviews yet</h3>
+          <p>Be the first to share your experience with this product.</p>
+        </div>
+      );
+    }
     return (
       <ul className={styles.reviewsList}>
         {reviews.map(review => (
@@ -131,7 +202,10 @@ const ReviewsList = ({ productId, averageRating, totalReviews, ratingSummary }) 
               ))}
             </select>
           </div>
-          {renderReviews()}
+          {actionError && (
+              <p className={styles.formError} role="alert">{actionError}</p>
+            )}
+            {renderReviews()}
         </div>
 
         <div className={isAuthenticated ? styles.revDiv : styles.middleAlign}>
@@ -144,7 +218,9 @@ const ReviewsList = ({ productId, averageRating, totalReviews, ratingSummary }) 
               onSubmit={handleCreateReview}
               loading={createLoading}
             />
-          ) : <p className={styles.hideReviewForm}>Please log in to leave a review.</p>}
+          ) : <p className={styles.hideReviewForm}>
+              Please <Link to="/login">log in</Link> to leave a review.
+            </p>}
         </div>
       </section>
     </>

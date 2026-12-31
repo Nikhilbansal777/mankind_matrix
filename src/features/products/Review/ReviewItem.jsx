@@ -28,8 +28,13 @@ const ReviewItem = ({ review, currentUserId, onEdit, onDelete, updateLoading, de
   };
   const handleDelete = () => setShowConfirm(true);
   const handleConfirmDelete = async () => {
-    await onDelete(review.id);
-    setShowConfirm(false);
+    try {
+      await onDelete(review.id);
+      setShowConfirm(false);
+    } catch {
+      // Keep confirmation open when deletion fails.
+      // ReviewsList displays the error message.
+    }
   };
   const handleCancelDelete = () => setShowConfirm(false);
 
